@@ -1,0 +1,245 @@
+.TH SB_CLEANER 1 "2026" "sb-tools v2.0" "User Commands"
+
+.SH NAME
+sb_cleaner \- sensitive data scanner and sanitizer
+
+.SH SYNOPSIS
+.B sb_cleaner
+[\fIMODE\fR]
+[\fIINPUT\fR]
+[\fIOPTIONS\fR]
+
+.SH DESCRIPTION
+\fBsb_cleaner\fR automatically detects and sanitizes sensitive data in files
+and directories. Unlike search tools that require you to specify what to look
+for, sb_cleaner uses a built-in set of patterns across 14 categories to find
+credentials, tokens, API keys, private IPs, personal data, CTF flags, and more.
+
+Part of the \fBsb-tools\fR suite alongside \fBsb_replacer\fR(1) and
+\fBsb_encoder\fR(1). Designed for pentesters and security students who want to
+sanitize writeups, configs, and logs before publishing to GitHub.
+
+.SH MODES
+.TP
+.BR \-\-scan ", " \-S
+Detect and report sensitive data. \fBDefault mode\fR if none is specified.
+.TP
+.BR \-\-clean ", " \-C
+Create a redacted copy of each file. The original is never modified.
+The copy is named \fIfile\-clean.ext\fR by default (see \fB\-\-tag\fR and \fB\-o\fR).
+.TP
+.BR "\-\-clean \-\-in\-place" ", " "\-C \-I"
+Redact the original file directly. Asks confirmation before overwriting.
+Use \fB\-y\fR to skip the prompt.
+\fB\-I\fR alone (without \fB\-C\fR) is an error.
+.TP
+.BR \-\-report ", " \-r
+Export findings to a timestamped folder containing \fIfindings.txt\fR (or
+\fItag.txt\fR) and \fIfindings.json\fR (or \fItag.json\fR).
+.TP
+.BR \-\-zip ", " \-z
+Compress the report folder into a .zip archive (requires \fB\-\-report\fR).
+
+Modes can be combined. For example, \fB\-S \-r\fR scans and saves the report
+at the same time.
+
+.SH INPUT
+.TP
+.BR \-f " FILE [...]"
+One or more files to process.
+.TP
+.BR \-d " DIR [...]"
+One or more directories to process.
+.TP
+.B \-R
+Recursive directory scan.
+.TP
+.BR \-x ", " \-\-ext " EXT [...]"
+Only process files with these extensions (e.g. \fI.py .txt .conf\fR).
+.TP
+.BR \-\-exclude " PATTERN [...]"
+Exclude paths matching these patterns (e.g. \fItests/ *.example\fR).
+The following directories are always ignored automatically:
+\fI.git/\fR, \fInode_modules/\fR, \fI__pycache__/\fR, \fIvenv/\fR, \fI.venv/\fR.
+
+.SH FILTERS
+.TP
+.BR \-\-only " CAT [...]"
+Only scan these categories. Unknown category names produce a warning and are
+skipped. Available:
+.br
+\fIcommands\fR, \fIcomments\fR, \fIconfig\fR, \fIcreds\fR, \fIcrypto\fR,
+\fIctf\fR, \fIdatabase\fR, \fIdebug\fR, \fIenvvars\fR, \fIhashes\fR,
+\fInetwork\fR, \fIpaths\fR, \fIpersonal\fR, \fItokens\fR
+.TP
+.BR \-\-sev ", " \-\-severity " LEVEL [...]"
+Show only findings at these exact severity levels.
+By name: \fBhigh\fR / \fBmedium\fR (or \fBmed\fR) / \fBlow\fR.
+By number: \fB3\fR=HIGH  \fB2\fR=MEDIUM  \fB1\fR=LOW.
+Combinable: \fB\-\-sev high low\fR or \fB\-\-sev 3 1\fR.
+Without \fB\-\-sev\fR all levels are shown.
+Invalid values produce a warning and are skipped.
+
+.SH OUTPUT
+.TP
+.BR \-o " PATH"
+Output destination for \fB\-\-clean\fR and \fB\-\-report\fR.
+Has no effect with \fB\-\-scan\fR alone \(em use \fB\-\-report\fR to save findings.
+.RS
+.TP
+\fB\-\-clean\fR: \fIname.txt\fR \(-> exact filename; \fIdir/\fR \(-> file inside that directory.
+.TP
+\fB\-\-report\fR: \fIdir/\fR \(-> report saved there.
+.RE
+.TP
+.BR \-\-tag " TAG"
+Prefix for auto-generated output names.
+For \fB\-\-clean\fR: file is named \fIfile\-TAG.ext\fR.
+For \fB\-\-report\fR: folder and report files are named \fITAG_YYYYMMDD_HHMMSS\fR.
+.TP
+.BR \-q ", " \-\-quiet
+Only show the final summary. Suppress individual findings.
+.TP
+.BR \-vv ", " \-\-verbose
+Also show the full original line content for each finding.
+By default only the matched fragment is shown.
+.TP
+.BR \-\-max\-findings " N"
+Stop showing findings after N per file. 0 = unlimited (default).
+.TP
+.B \-\-no\-color
+Disable ANSI color codes. Also disabled automatically when output is
+redirected or piped.
+.TP
+.B \-\-no\-banner
+Suppress the ASCII banner. Shows only a minimal identification line.
+Useful in scripts or pipelines.
+.TP
+.B \-y
+Skip the confirmation prompt in \fB\-C \-I\fR mode.
+
+.SH IGNORE DIRECTIVE
+Add the following comment to any line to make sb_cleaner skip it:
+
+    # sb_cleaner: ignore
+
+Example:
+    API_KEY = "demo_key_not_real"  # sb_cleaner: ignore
+
+.SH CONFIDENCE MARKERS
+.TP
+.B \(checkmark
+High confidence \(em very likely a real sensitive data leak.
+.TP
+.B ~
+Medium confidence \(em review manually, may be a false positive.
+
+.SH PLACEHOLDERS
+In \fB\-\-clean\fR and \fB\-C \-I\fR modes each category uses a specific
+placeholder:
+
+    password=admin123         ->  password=[PASSWORD]
+    192.168.1.100             ->  [IP]
+    user@email.com            ->  [EMAIL]
+    Bearer eyJhbGc...         ->  Bearer [TOKEN]
+    sk\-prod\-abc123xyz         ->  [TOKEN]
+    API_KEY=abc123            ->  API_KEY=[API_KEY]
+    /home/sera/project/       ->  /home/[USER]/[PATH]
+    flag{3xample_fl4g}        ->  [FLAG]
+    mysql://user:pass@host/db ->  [DB_CONNECTION_STRING]
+    ssh sera@192.168.1.5      ->  ssh [USER]@[HOST]
+    4532 0151 1283 0366       ->  [CARD_NUMBER]
+
+.SH EXIT STATUS
+.TP
+.B 0
+No findings detected.
+.TP
+.B 1
+One or more findings detected.
+
+Useful for scripting:
+.nf
+    sb_cleaner \-S \-f config.txt \-\-no\-banner \-\-no\-color \-q
+    if [ $? \-eq 1 ]; then
+        echo "Sensitive data found \(em review before publishing"
+    fi
+.fi
+
+.SH EXAMPLES
+.TP
+Scan a file (default mode):
+    sb_cleaner \-f config.php
+
+.TP
+Scan a project recursively, HIGH only:
+    sb_cleaner \-S \-d ./project/ \-R \-\-sev high
+
+.TP
+Only credentials and tokens:
+    sb_cleaner \-S \-\-only creds tokens \-f .env
+
+.TP
+Create a redacted copy:
+    sb_cleaner \-C \-f writeup.md
+
+.TP
+Redacted copy with custom name:
+    sb_cleaner \-C \-f writeup.md \-o writeup\-redacted.md
+
+.TP
+Overwrite original (asks confirmation):
+    sb_cleaner \-C \-I \-f writeup.md
+
+.TP
+Overwrite without prompt:
+    sb_cleaner \-C \-I \-f writeup.md \-y
+
+.TP
+Overwrite all files in a directory:
+    sb_cleaner \-C \-I \-d ./configs/ \-R \-y
+
+.TP
+Generate report with custom tag:
+    sb_cleaner \-S \-r \-\-tag htb_darkvault \-d ./writeup/ \-R
+
+.TP
+Report + zip in one command:
+    sb_cleaner \-S \-r \-z \-\-tag htb_darkvault \-d ./writeup/ \-R
+
+.TP
+Limit output for large files:
+    sb_cleaner \-S \-f big_log.txt \-\-max\-findings 10
+
+.TP
+Use in a script:
+    sb_cleaner \-S \-f config.txt \-\-no\-banner \-\-no\-color \-q
+
+.TP
+Scan only Python and config files:
+    sb_cleaner \-S \-d . \-R \-x .py .conf .env
+
+.TP
+Exclude test directories:
+    sb_cleaner \-S \-d . \-R \-\-exclude tests/ vendor/
+
+.SH SEE ALSO
+.BR sb_replacer (1),
+.BR sb_encoder (1),
+.BR grep (1),
+.BR find (1)
+
+.SH NOTES
+sb_cleaner never modifies original files unless \fB\-C \-I\fR is explicitly
+used. In \fB\-\-scan\fR and \fB\-\-report\fR modes it only reads files.
+
+Binary files are automatically skipped.
+
+.SH AUTHOR
+SeraByte <https://github.com/TU_USUARIO>
+
+.SH LICENSE
+MIT License. See https://github.com/TU_USUARIO/sb-cleaner/blob/main/LICENSE
+
+.SH BUGS
+Report bugs at https://github.com/TU_USUARIO/sb-cleaner/issues
